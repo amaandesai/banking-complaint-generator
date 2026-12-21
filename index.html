@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Banking Complaint Generator</title>
+<style>
+*{box-sizing:border-box}
+body{--ink:#25385b;--pop:#c3ddff;background:#f6f6f1;color:#202a32;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1080px;padding:32px 5%}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-size:13px;font-weight:700;color:var(--ink);border-bottom:1px solid #ccd1cd;padding-bottom:16px}
+mark{background:var(--pop);color:var(--ink);padding:5px 10px;border-radius:7px;margin-right:8px}
+h1{letter-spacing:-.05em;font-size:clamp(32px,5vw,52px);line-height:1.08;margin:32px 0 10px;color:var(--ink)}
+p{margin:0 0 20px}main{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
+article,section{border-radius:20px;padding:22px;min-width:0;background:white}
+article{border:1px solid #dde0db}section{background:var(--ink);color:white}
+h2{margin:0;font-size:19px}section h2{color:var(--pop)}
+input,select,textarea,button{font:inherit;font-size:16px;max-width:100%;border:1px solid #aab4bd;background:white;border-radius:9px;color:inherit;padding:10px;width:100%;display:block}
+textarea{resize:vertical}label{display:block;font-weight:600;font-size:14px;margin:12px 0}
+input,textarea,select{font-weight:400;margin-top:5px;min-width:0}
+button{background:var(--ink);color:white;cursor:pointer;font-weight:650;border:none}
+nav button{font-size:14px;background:#eef0ed;color:var(--ink);width:auto;padding:7px 12px}
+#run{margin-top:18px;padding:13px}
+#result{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0 4px;font-variant-numeric:tabular-nums}
+#error{color:#a32618;font-weight:600;overflow-wrap:anywhere}
+details,footer{font-size:14px;margin-top:20px}summary{font-weight:700;cursor:pointer}
+details p{margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+fieldset{margin:14px 0;border:1px solid #d4dbd8;padding:0 12px;border-radius:12px;min-width:0}
+legend{font-size:14px;font-weight:bold;color:var(--ink)}
+@media(max-width:720px){main{display:block}section{margin-top:14px}body{padding:18px 4%}article,section{padding:16px}}
+</style></head>
+<body>
+<header><span><mark>02</mark> CARD TOOLS</span><span>Offline · INR</span></header>
+<h1>Banking Complaint Generator</h1><p>Turn your account of an issue into a draft you can review and send yourself.</p>
+<main><article>
+<nav><button id="example">Try example</button><button id="clear">Clear all</button></nav>
+<div id="inputs"><label>Bank name<input id="bank" autocomplete="off" spellcheck="false" type="text"></label>
+<label>Issue<select id="topic"><option value="">Choose…</option><option>Cashback adjustment</option><option>Refund delay</option><option>Disputed transaction</option><option>Fee or charge</option><option>Service issue</option><option>Other</option></select></label>
+<div class="grid"><label>Event date<input id="date" autocomplete="off" spellcheck="false" type="date"></label>
+<label>Amount (₹, optional)<input id="sum" autocomplete="off" spellcheck="false" inputmode="decimal"></label>
+</div><label>Existing complaint reference (optional)<input id="ref" autocomplete="off" spellcheck="false" type="text"></label>
+<label>What happened? Use only facts you can confirm.<textarea rows="5" id="facts" spellcheck="false" autocomplete="off"></textarea></label>
+<label>What would you like the bank to do?<textarea rows="5" id="ask" spellcheck="false" autocomplete="off"></textarea></label>
+<label>Available evidence (optional, describe only)<input id="evidence" autocomplete="off" spellcheck="false" type="text"></label>
+<label>Sign-off name (optional)<input id="sign" autocomplete="off" spellcheck="false" type="text"></label>
+</div>
+<div id="error" role="alert"></div>
+<button id="run">Prepare draft</button>
+</article>
+<section><h2>Draft for review</h2><div id="result" aria-live="polite">Enter your details or try the fictional example.</div></section></main>
+<details open><summary>How to read the result</summary><p>Review dates, facts and requested action before sending. This tool cannot file a complaint, verify evidence, determine liability or assess deadlines. It adds no regulatory claims. Select the text to copy it only if you trust your clipboard.</p></details>
+<footer>Processed on this device. No uploads or saved history in this app. Avoid account numbers, full card numbers, PINs, CVVs and OTPs.</footer>
+<script id="logic">
+'use strict';
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+function required(value, name) {
+  check(value && value.trim(), 'Enter ' + name + '.');
+  return value.trim();
+}
+// Convert decimal strings to integer hundredths without binary rounding.
+function amount(value, name='amount') {
+  const s = String(value ?? '').trim();
+  check(/^\d{1,9}(?:\.\d{1,2})?$/.test(s), 'Check ' + name + '. Use up to nine digits and two decimals, without commas.');
+  const [whole, fraction=''] = s.split('.');
+  return Number(whole)*100 + Number(fraction.padEnd(2,'0'));
+}
+function money(paise) {
+  return (paise/100).toLocaleString('en-IN',{style:'currency',currency:'INR'});
+}
+
+function calculate(d) {
+  const bank = required(d.bank,'the bank name');
+  const topic = required(d.topic,'an issue type');
+  const date = required(d.date,'the event date');
+  const parsed = new Date(date+'T00:00:00Z');
+  check(/^\d{4}-\d\d-\d\d$/.test(date) && !isNaN(parsed) &&
+    parsed.toISOString().slice(0,10)===date,'Check the event date.');
+  const facts = required(d.facts,'what happened');
+  const ask = required(d.ask,'a requested resolution');
+  check(!Object.values(d).some(v=>/(?:\d[ -]?){13,19}/.test(v)),
+    'Remove long number sequences. Use a masked reference.');
+  const details = ['Event date — '+date];
+  if (d.sum) details.push('Amount — '+money(amount(d.sum)));
+  if (d.ref) details.push('Reference — '+d.ref);
+  return ['Subject — '+topic+' | '+bank,
+    'Dear '+bank+' Customer Support Team,',
+    details.join('\n'),facts,
+    d.evidence && 'Available evidence — '+d.evidence,
+    ask,'Please acknowledge receipt and respond in writing.',
+    'Regards,\n'+(d.sign||'[Your name]')].filter(Boolean).join('\n\n');
+}
+
+</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const controls = [...document.querySelectorAll('#inputs input,#inputs textarea,#inputs select')];
+const demo = {"bank": "Example Bank", "topic": "Cashback adjustment", "date": "2026-04-12", "sum": "30", "ref": "DEMO-42", "facts": "I received a refund and later saw a cashback debit. I cannot reconcile the debit with the original reward.", "ask": "Please provide the calculation and correct any discrepancy.", "evidence": "Redacted statement entry", "sign": "Example Customer"};
+function resetOutput(){
+  byId('error').textContent = '';
+  byId('result').textContent = 'Ready when you are.';
+}
+function run(){
+  resetOutput();
+  try {
+    const data = Object.fromEntries(controls.filter(c=>c.type!=="file").map(c=>[c.id,c.value.trim()]));
+    byId('result').textContent = calculate(data);
+    if (innerWidth <= 720) byId('result').parentElement.scrollIntoView({block:'nearest'});
+  } catch(e) {
+    byId('error').textContent = e.message;
+    byId('error').scrollIntoView({block:'nearest'});
+  }
+}
+byId('inputs').oninput = resetOutput;
+byId('clear').onclick = ()=>{
+  controls.forEach(c=>c.value='');
+  resetOutput();
+  controls[0].focus();
+};
+byId('run').onclick = run;
+byId('example').onclick = ()=>{
+  controls.forEach(c=>c.value=demo[c.id] ?? '');
+  run();
+};
+
+</script></body></html>
